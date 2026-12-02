@@ -147,7 +147,7 @@ export default class ServiceItem {
 
     get channels(): ChannelItem[] {
         const observed = _.channel?.findByService?.(this._networkId, this._serviceId) ?? [];
-        return [...new Set([this._channel, ...observed])];
+        return [...new Set([this._channel, ...observed.filter(channel => channel.type === this._channel.type)])];
     }
 
     get channel(): ChannelItem {

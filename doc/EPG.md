@@ -169,7 +169,9 @@ metadata; missing values must not erase known historical metadata.
 
 Channels expose TER/SAT/CATV/HIKARI routes and observed network/StreamID maps.
 Service and program identities remain network/service/event based. Service access
-tries observed routes while enforcing each channel's allowedTuners, each tuner's
+tries observed routes within the service's primary channel type. GR and GR-ALT
+are separate reception domains and must never be fallback candidates for each
+other, even when network/service identifiers match. Selection enforces each channel's allowedTuners, each tuner's
 route capability, local-only requests and remote nesting restrictions. StreamID
 listing/detail/stream endpoints use the same restrictions. TSMF metadata is
 CRC/slot validated; automatic relative-TS selection and carrier assembly use the

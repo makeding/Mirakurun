@@ -52,6 +52,22 @@ describe("[service-item.spec] service channel reassignment", () => {
         };
     });
 
+    it("keeps GR and GR-ALT alternatives isolated even for identical service identities", () => {
+        const previous = shared.channel;
+        const gr = new ChannelItem({ name: "local", type: "GR", channel: "24" });
+        const alt = new ChannelItem({ name: "remote", type: "GR-ALT", channel: "24" });
+        const sameType = new ChannelItem({ name: "local alternative", type: "GR", channel: "25" });
+        shared.channel = { findByService: () => [gr, alt, sameType] };
+        try {
+            const service = new ServiceItem(gr, 32112, 40960, "NHK", 1);
+            assert.deepStrictEqual(service.channels, [gr, sameType]);
+            service.channel = alt;
+            assert.deepStrictEqual(service.channels, [alt]);
+        } finally {
+            shared.channel = previous;
+        }
+    });
+
     it("moves a remotely discovered service to the directly scanned local channel", () => {
         const remoteChannel = new ChannelItem({
             name: "ABC remote",
