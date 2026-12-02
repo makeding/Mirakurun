@@ -806,6 +806,8 @@ definitions:
             type: integer
       disableEITParsing:
         type: boolean
+      disableTlvStreamStats:
+        type: boolean
       disableWebUI:
         type: boolean
       allowIPv4CidrRanges:

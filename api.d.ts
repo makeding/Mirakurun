@@ -396,6 +396,7 @@ export interface ConfigServer {
         syncTimeoutMs?: number;
     };
     disableEITParsing?: boolean;
+    disableTlvStreamStats?: boolean;
     disableWebUI?: boolean;
     allowIPv4CidrRanges?: string[];
     allowIPv6CidrRanges?: string[];

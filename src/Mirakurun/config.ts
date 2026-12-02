@@ -47,6 +47,7 @@ const {
     EPG_RETRIEVAL_TIME,
     LOGO_DATA_INTERVAL,
     DISABLE_EIT_PARSING,
+    DISABLE_TLV_STREAM_STATS,
     DISABLE_WEB_UI,
     ALLOW_IPV4_CIDR_RANGES,
     ALLOW_IPV6_CIDR_RANGES,
@@ -162,6 +163,9 @@ export async function loadServer(): Promise<Server> {
         }
         if (DISABLE_EIT_PARSING === "true") {
             config.disableEITParsing = true;
+        }
+        if (DISABLE_TLV_STREAM_STATS === "true") {
+            config.disableTlvStreamStats = true;
         }
         if (DISABLE_WEB_UI === "true") {
             config.disableWebUI = true;

@@ -53,6 +53,7 @@ function decodeUTF8(buffer: Uint8Array): string {
 export interface TLVFilterOptions {
     readonly output?: Writable;
     readonly passthrough?: boolean;
+    readonly disableStreamStats?: boolean;
     readonly networkId?: number;
     readonly serviceId?: number;
     readonly eventId?: number;
@@ -102,6 +103,7 @@ export default class TLVFilter extends EventEmitter {
     private _epgState: { [networkId: number]: { [serviceId: number]: BasicExtState } } = {};
 
     // stream info
+    private _disableStreamStats = false;
     private _trackStreamInfo = false;
     private _tlvParseBuf: Buffer = null;
     private _streamQuality = new TLVStreamQuality();
@@ -195,7 +197,8 @@ export default class TLVFilter extends EventEmitter {
         this._reader.addEventListener("cdt", (e) => this._onCDT(e.table));
 
         // Stream quality tracking (only when output exists, matching TSFilter)
-        if (options.output) {
+        this._disableStreamStats = options.disableStreamStats === true;
+        if (options.output && !this._disableStreamStats) {
             this._trackStreamInfo = true;
         }
 
@@ -222,7 +225,10 @@ export default class TLVFilter extends EventEmitter {
         if (this._trackStreamInfo) {
             this._countTLVPackets(chunk);
         }
-        this._reader.push(chunk);
+        const needReader = !this._ready || this._parseNIT || this._parseSDT || this._parseEIT || this._provideEventId !== null;
+        if (needReader || !this._disableStreamStats) {
+            this._reader.push(chunk);
+        }
         if (!this._closed && (this._ready || this._passthrough) && this._output && !this._output.writableEnded) {
             this._output.write(chunk);
         }

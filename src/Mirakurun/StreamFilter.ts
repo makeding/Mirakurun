@@ -316,6 +316,7 @@ export default class StreamFilter extends EventEmitter {
                 onError: error => this._failStream(error)
             }),
             passthrough: opts.disableDecoder === true && opts.eventId === undefined,
+            disableStreamStats: _.config.server.disableTlvStreamStats === true,
             networkId: opts.networkId,
             serviceId: opts.serviceId,
             eventId: opts.eventId,
