@@ -34,22 +34,28 @@ export const GGuideView: React.FC = () => {
     console.debug("routes", "GGuideView");
     ui.setTitle("Hガイド Collection");
 
-    const loading = useRef(false);
+    const loading = useRef<AbortController | null>(null);
+    const cleanupPending = useRef(false);
     const [assets, setAssets] = useState<GGuideAsset[] | null>(null);
     const [status, setStatus] = useState<GGuideStatus | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState<boolean>(false);
     const [selected, setSelected] = useState<GGuideAsset | null>(null);
     const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
+    const [confirmCleanup, setConfirmCleanup] = useState(false);
+    const [clearing, setClearing] = useState(false);
+    const [cleanupError, setCleanupError] = useState<string | null>(null);
 
     const load = useCallback(async (resetBrokenImageState = false, background = false) => {
-        if (loading.current) { return; }
-        loading.current = true;
+        if (loading.current || cleanupPending.current) { return; }
+        const controller = new AbortController();
+        const { signal } = controller;
+        loading.current = controller;
         if (!background) { setRefreshing(true); }
         try {
             const [assetsResponse, statusResponse] = await Promise.all([
-                fetch("/api/gguide/assets"),
-                fetch("/api/gguide")
+                fetch("/api/gguide/assets", { signal }),
+                fetch("/api/gguide", { signal })
             ]);
             if (!assetsResponse.ok) {
                 throw new Error(`素材を取得できませんでした (${assetsResponse.status})`);
@@ -58,19 +64,19 @@ export const GGuideView: React.FC = () => {
             if (!Array.isArray(nextAssets)) {
                 throw new Error("素材一覧の形式が不正です");
             }
+            const nextStatus = statusResponse.ok ? await statusResponse.json() as GGuideStatus : null;
+            if (signal.aborted) { return; }
             setAssets(nextAssets);
             setSelected(previous => previous ? nextAssets.find(asset => asset.id === previous.id) || previous : null);
             if (resetBrokenImageState) {
                 setBrokenImages(new Set());
             }
-            if (statusResponse.ok) {
-                setStatus(await statusResponse.json() as GGuideStatus);
-            }
+            if (nextStatus) { setStatus(nextStatus); }
             setError(null);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "素材を取得できませんでした");
+            if (!signal.aborted) { setError(err instanceof Error ? err.message : "素材を取得できませんでした"); }
         } finally {
-            loading.current = false;
+            loading.current = null;
             if (!background) { setRefreshing(false); }
         }
     }, []);
@@ -80,6 +86,29 @@ export const GGuideView: React.FC = () => {
         const timer = setInterval(() => { void load(false, true); }, 5000);
         return () => clearInterval(timer);
     }, [load]);
+
+    const clearLibrary = async () => {
+        if (cleanupPending.current) { return; }
+        cleanupPending.current = true;
+        loading.current?.abort();
+        setClearing(true);
+        setCleanupError(null);
+        try {
+            const response = await fetch("/api/gguide", { method: "DELETE" });
+            if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+            setStatus(await response.json() as GGuideStatus);
+            setAssets([]);
+            setSelected(null);
+            setBrokenImages(new Set());
+            setError(null);
+            setConfirmCleanup(false);
+        } catch (err) {
+            setCleanupError(err instanceof Error ? err.message : String(err));
+        } finally {
+            cleanupPending.current = false;
+            setClearing(false);
+        }
+    };
 
     const isInitialLoading = assets === null && error === null;
 
@@ -92,7 +121,11 @@ export const GGuideView: React.FC = () => {
                     {status?.collecting && <Tag className="collection-status" intent="primary">収集中</Tag>}
                 </Navbar.Group>
                 <Navbar.Group align={Alignment.END}>
-                    <Button icon="refresh" text="更新" loading={refreshing} onClick={() => void load(true)} />
+                    <Button icon="refresh" text="更新" loading={refreshing} disabled={clearing} onClick={() => void load(true)} />
+                    <Button icon="trash" text="保存データを削除" disabled={!status?.available || clearing} onClick={() => {
+                        setCleanupError(null);
+                        setConfirmCleanup(true);
+                    }} />
                 </Navbar.Group>
             </Navbar>
 
@@ -148,6 +181,20 @@ export const GGuideView: React.FC = () => {
 
                 </>}
             </div>
+
+            <Dialog isOpen={confirmCleanup} title="Hガイドの保存データを削除" isCloseButtonShown={!clearing}
+                canEscapeKeyClose={!clearing} canOutsideClickClose={!clearing} onClose={() => setConfirmCleanup(false)}>
+                <DialogBody>
+                    <p>収集を停止し、保存済みの素材と関連データを削除します。通常の番組表と番組履歴は削除されません。</p>
+                    {cleanupError && <div className="bp5-callout bp5-intent-danger" role="alert">
+                        削除できませんでした（{cleanupError}）。接続を確認して再試行してください。
+                    </div>}
+                </DialogBody>
+                <DialogFooter actions={<>
+                    <Button text="キャンセル" disabled={clearing} onClick={() => setConfirmCleanup(false)} />
+                    <Button intent="danger" text={clearing ? "削除中" : "削除"} loading={clearing} onClick={() => void clearLibrary()} />
+                </>} />
+            </Dialog>
 
             <Dialog className="asset-dialog" isOpen={selected !== null} onClose={() => setSelected(null)} title={selected && assetName(selected)}>
                 {selected && <>
