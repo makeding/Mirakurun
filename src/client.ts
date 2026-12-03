@@ -156,6 +156,7 @@ export class Client {
                     const chunks: Buffer[] = [];
 
                     res.on("data", chunk => chunks.push(chunk as Buffer));
+                    res.on("error", reject);
                     res.on("end", () => {
                         const buffer = Buffer.concat(chunks);
 
