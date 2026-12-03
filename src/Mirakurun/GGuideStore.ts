@@ -30,7 +30,7 @@ export const GGUIDE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Persistent GGuide library backed by Mirakurun's existing programs.sqlite worker. */
 export default class GGuideStore {
     private state: GGuideStorageState = { assets: [], modules: [], moduleReceivedAt: {}, bindings: [] };
-    private resolved: { assets: apid.GGuideAsset[]; expiresAt: number } | undefined;
+    private resolved: { assets: apid.GGuideAsset[]; expiresAt: number; scopeVersion: string } | undefined;
     private ready = false;
     private writer: Promise<void> = Promise.resolve();
 
@@ -59,15 +59,22 @@ export default class GGuideStore {
         this.ready = true;
     }
 
-    list(): apid.GGuideAsset[] {
+    list(canonicalScope: (scope: string) => string = scope => scope): apid.GGuideAsset[] {
         this.assertReady();
         const now = Date.now();
-        if (this.resolved && now < this.resolved.expiresAt) { return structuredClone(this.resolved.assets); }
+        const scopeVersion = JSON.stringify([...new Set([
+            ...(this.state.programIndex || []).map(fact => fact.scope),
+            ...this.state.bindings.map(binding => JSON.stringify([binding.channelType, binding.channel, binding.serviceId]))
+        ])]
+            .sort().map(scope => [scope, canonicalScope(scope)]));
+        if (this.resolved && now < this.resolved.expiresAt && this.resolved.scopeVersion === scopeVersion) {
+            return structuredClone(this.resolved.assets);
+        }
         const cutoff = now - GGUIDE_RETENTION_MS;
         const bindings = this.bindings();
         const facts = (this.state.programIndex || []).filter(fact => fact.receivedAt > cutoff);
         const assets = resolveGGuidePrograms(structuredClone(this.state.assets.filter(asset => asset.lastReceivedAt > cutoff)),
-            bindings, facts);
+            bindings, facts, canonicalScope);
         for (const asset of assets) {
             asset.advertisements = [];
             for (const binding of bindings) {
@@ -84,7 +91,7 @@ export default class GGuideStore {
         for (const asset of assets) { expiresAt = Math.min(expiresAt, asset.lastReceivedAt + GGUIDE_RETENTION_MS); }
         for (const binding of bindings) { expiresAt = Math.min(expiresAt, binding.lastReceivedAt + GGUIDE_RETENTION_MS); }
         for (const fact of facts) { expiresAt = Math.min(expiresAt, fact.receivedAt + GGUIDE_RETENTION_MS); }
-        this.resolved = { assets, expiresAt };
+        this.resolved = { assets, expiresAt, scopeVersion };
         return structuredClone(assets);
     }
 

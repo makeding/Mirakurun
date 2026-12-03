@@ -330,6 +330,9 @@ export function decodeGGuideModule(data: Buffer, key: Buffer | Buffer[]): GGuide
             throw new GGuideDecodeError(`Invalid GGuide payload length at ${offset}`);
         }
         const compression = data[offset + 9 + metadataLength] >> 6;
+        if (contexts.length === 3 && (data[offset + 6] & 0x40) !== 0) {
+            selected = contexts[(data[offset + 6] & 0x80) !== 0 ? 2 : 1];
+        }
         let plaintext = decrypt(data.subarray(headerEnd, end), selected).subarray(0, logicalLength);
         if (compression !== 0) {
             if (plaintext.length < 3) {

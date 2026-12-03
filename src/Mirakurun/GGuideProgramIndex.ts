@@ -99,11 +99,13 @@ export function mergeGGuideIndex(previous: GGuideIndexFact[], incoming: GGuideIn
 }
 
 /** Only the proven media -> switch -> program chain, never arbitrary graph traversal. */
-export function resolveGGuidePrograms(assets: apid.GGuideAsset[], bindings: apid.GGuideBinding[], facts: GGuideIndexFact[]): apid.GGuideAsset[] {
+export function resolveGGuidePrograms(assets: apid.GGuideAsset[], bindings: apid.GGuideBinding[], facts: GGuideIndexFact[],
+    canonicalScope: (scope: string) => string = scope => scope): apid.GGuideAsset[] {
     const scopes = new Map<string, GGuideIndexValue[]>();
     for (const fact of facts) {
-        if (!scopes.has(fact.scope)) { scopes.set(fact.scope, []); }
-        scopes.get(fact.scope).push(fact.value);
+        const scope = canonicalScope(fact.scope);
+        if (!scopes.has(scope)) { scopes.set(scope, []); }
+        scopes.get(scope).push(fact.value);
     }
     const matches = new Map<string, Map<string, apid.GGuideProgram>>();
     for (const [scope, values] of scopes) {
@@ -130,7 +132,7 @@ export function resolveGGuidePrograms(assets: apid.GGuideAsset[], bindings: apid
             media.get(node.objectId).push(node.id);
         }
         for (const binding of bindings) {
-            if (binding.kind !== "obj12" || gguideScope(binding) !== scope) { continue; }
+            if (binding.kind !== "obj12" || canonicalScope(gguideScope(binding)) !== scope) { continue; }
             for (const id of media.get(binding.objectId) || []) {
                 for (const switchId of links.get(id) || []) {
                     if (nodes.get(switchId)?.kind !== "switch") { continue; }

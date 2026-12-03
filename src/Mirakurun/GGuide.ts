@@ -116,7 +116,13 @@ export default class GGuide {
 
     list(): apid.GGuideAsset[] {
         this.assertStorage();
-        return enrichGGuideEpg(this.store.list().map(asset => ({ ...asset, programs: asset.programs.map(program => {
+        return enrichGGuideEpg(this.store.list(scope => {
+            const [type, channel, serviceId] = JSON.parse(scope);
+            const services = _.channel.get(type, channel)?.toJSON().services.filter(service =>
+                service.serviceId === serviceId && service.streamId !== undefined);
+            return services?.length === 1
+                ? JSON.stringify([services[0].networkId, services[0].streamId, serviceId]) : scope;
+        }).map(asset => ({ ...asset, programs: asset.programs.map(program => {
             const service = _.service.items.find(item => item.networkId === program.networkId && item.serviceId === program.serviceId);
             return { ...program, channelName: service?.name };
         }) })), _.program.itemMap.values());
