@@ -95,7 +95,7 @@ export const GGuideView: React.FC = () => {
         setCleanupError(null);
         try {
             const response = await fetch("/api/gguide", { method: "DELETE" });
-            if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+            if (!response.ok) { throw new Error(`HTTP ${response.status}: ${response.statusText}`); }
             setStatus(await response.json() as GGuideStatus);
             setAssets([]);
             setSelected(null);
@@ -182,7 +182,7 @@ export const GGuideView: React.FC = () => {
                 </>}
             </div>
 
-            <Dialog isOpen={confirmCleanup} title="Hガイドの保存データを削除" isCloseButtonShown={!clearing}
+            <Dialog className="gguide-cleanup-dialog" isOpen={confirmCleanup} title="Hガイドの保存データを削除" isCloseButtonShown={!clearing}
                 canEscapeKeyClose={!clearing} canOutsideClickClose={!clearing} onClose={() => setConfirmCleanup(false)}>
                 <DialogBody>
                     <p>収集を停止し、保存済みの素材と関連データを削除します。通常の番組表と番組履歴は削除されません。</p>

@@ -117,22 +117,6 @@ export default class GGuide {
         await this.clearing;
     }
 
-    private async clearCollection(): Promise<void> {
-        await this.stopCollections("GGuide data cleared");
-        await Promise.all(this.pendingSaves);
-        await this.store.clear();
-        this.lastResult = undefined;
-        this.passiveCooldown.clear();
-    }
-
-    private async stopCollections(reason: string): Promise<void> {
-        for (const job of _.job.jobs) {
-            if (job.key.startsWith(JOB_PREFIX) && job.status !== "finished") { _.job.abort(job.id, reason); }
-        }
-        for (const [id, session] of this.passive) { this.finishPassive(id, session); }
-        await this.active?.catch(() => undefined);
-    }
-
     list(): apid.GGuideAsset[] {
         this.assertStorage();
         return enrichGGuideEpg(this.store.list(scope => {
@@ -243,6 +227,22 @@ export default class GGuide {
         await this.clearing;
         await this.store.flush();
         this.decodeBytes?.fill(0);
+    }
+
+    private async clearCollection(): Promise<void> {
+        await this.stopCollections("GGuide data cleared");
+        await Promise.all(this.pendingSaves);
+        await this.store.clear();
+        this.lastResult = undefined;
+        this.passiveCooldown.clear();
+    }
+
+    private async stopCollections(reason: string): Promise<void> {
+        for (const job of _.job.jobs) {
+            if (job.key.startsWith(JOB_PREFIX) && job.status !== "finished") { _.job.abort(job.id, reason); }
+        }
+        for (const [id, session] of this.passive) { this.finishPassive(id, session); }
+        await this.active?.catch(() => undefined);
     }
 
     private collectionJob(automatic = false): JobItem {

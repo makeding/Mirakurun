@@ -12,6 +12,13 @@
   .collection-status
     margin-left: 10px
 
+  @media (max-width: 540px)
+    > .toolbar.bp5-navbar
+      display: flex
+      flex-wrap: wrap
+      justify-content: space-between
+      height: auto
+
   .content
     display: flex
     flex-direction: column
@@ -111,6 +118,9 @@
     .bp5-dark &
       color: colors.$gray4
 
+
+.gguide-cleanup-dialog
+  width: min(500px, calc(100vw - 32px))
 
 .asset-dialog
   width: min(760px, calc(100vw - 32px))
