@@ -26,6 +26,11 @@ const MAX_STAGED_BYTES = 64 * 1024 * 1024;
 /** Bounded decoder staging shared by scheduled, manual and passive reception. */
 export function createGGuideCapture(request: apid.GGuideCollectionRequest, payload: Buffer, preserveModules: boolean) {
     const context = Buffer.from(payload.map((value, index) => value ^ ((0x39 + index * 17) & 0xff)));
+    const contexts = [context, ...[0x2701, 0xa7c1].map(value => {
+        const candidate = Buffer.from(context);
+        candidate.writeUInt16BE(value ^ 0xa5a5, 6);
+        return candidate;
+    })];
     const materials = new Map<string, GGuideMaterial>();
     const modules = new Map<string, Buffer>();
     const bindings: apid.GGuideBinding[] = [];
@@ -39,7 +44,7 @@ export function createGGuideCapture(request: apid.GGuideCollectionRequest, paylo
         seen.add(moduleHash);
         // Bound the identity set as well as retained payload buffers.
         if (seen.size > 8192) { throw new Error("GGuide module count limit exceeded"); }
-        const decoded = decodeGGuideModule(module.data, context);
+        const decoded = decodeGGuideModule(module.data, contexts);
         const receivedAt = Date.now();
         const scope = gguideScope({ ...request, serviceId: module.serviceId });
         for (const plan of decoded.receptionPlans) {

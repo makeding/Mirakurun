@@ -287,11 +287,12 @@ function decrypt(ciphertext: Buffer, key: Buffer): Buffer {
 }
 
 /** Decode the observed private GGuide record framing. No key discovery happens here. */
-export function decodeGGuideModule(data: Buffer, key: Buffer): GGuideDecodeResult {
+export function decodeGGuideModule(data: Buffer, key: Buffer | Buffer[]): GGuideDecodeResult {
     if (!Buffer.isBuffer(data) || data.length > MAX_MODULE_BYTES) {
         throw new GGuideDecodeError("Module size is invalid");
     }
-    if (!Buffer.isBuffer(key) || key.length !== 8) {
+    const contexts = Buffer.isBuffer(key) ? [key] : key;
+    if (!Array.isArray(contexts) || contexts.length === 0 || contexts.some(value => !Buffer.isBuffer(value) || value.length !== 8)) {
         throw new GGuideDecodeError("GGuide DES key must be exactly 8 bytes");
     }
     if (data.length < 28 || data.readUInt16BE(0) !== 14 || !/^[A-Z0-9]{11}$/.test(data.subarray(4, 15).toString("ascii"))) {
@@ -308,6 +309,7 @@ export function decodeGGuideModule(data: Buffer, key: Buffer): GGuideDecodeResul
     const receptionPlans: GGuideReceptionDefinition[] = [];
     let offset = 28;
     let decodedBytes = 0;
+    let selected = contexts[0];
     while (offset < data.length) {
         if (offset + 15 > data.length || data[offset] !== 0x0d || data.readUInt16BE(offset + 2) !== 0x4151) {
             throw new GGuideDecodeError(`Invalid GGuide record at ${offset}`);
@@ -328,16 +330,23 @@ export function decodeGGuideModule(data: Buffer, key: Buffer): GGuideDecodeResul
             throw new GGuideDecodeError(`Invalid GGuide payload length at ${offset}`);
         }
         const compression = data[offset + 9 + metadataLength] >> 6;
-        let plaintext = decrypt(data.subarray(headerEnd, end), key).subarray(0, logicalLength);
+        let plaintext = decrypt(data.subarray(headerEnd, end), selected).subarray(0, logicalLength);
         if (compression !== 0) {
             if (plaintext.length < 3) {
                 throw new GGuideDecodeError(`Truncated compressed GGuide payload at ${offset}`);
             }
-            try {
-                plaintext = inflateSync(plaintext.subarray(2), { maxOutputLength: MAX_INFLATED_BYTES });
-            } catch (error) {
-                throw new GGuideDecodeError(`GGuide inflation failed at ${offset}: ${error.message}`);
+            let error: Error;
+            let inflated: Buffer;
+            for (const candidate of [selected, ...contexts.filter(value => value !== selected)]) {
+                try {
+                    const decrypted = candidate === selected ? plaintext : decrypt(data.subarray(headerEnd, end), candidate).subarray(0, logicalLength);
+                    inflated = inflateSync(decrypted.subarray(2), { maxOutputLength: MAX_INFLATED_BYTES });
+                    selected = candidate;
+                    break;
+                } catch (cause) { error = cause; }
             }
+            if (!inflated) { throw new GGuideDecodeError(`GGuide inflation failed at ${offset}: ${error.message}`); }
+            plaintext = inflated;
         }
         decodedBytes += plaintext.length;
         if (decodedBytes > MAX_DECODED_MODULE_BYTES) {

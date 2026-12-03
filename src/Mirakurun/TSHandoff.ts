@@ -13,6 +13,8 @@
    See the License for the specific language governing permissions and
    limitations under the License.
 */
+import { EventEmitter } from "events";
+
 const PACKET_SIZE = 188;
 const PCR_TICKS_PER_MS = 27000;
 const MAX_PACKETS = 256 * 1024;
@@ -30,7 +32,7 @@ interface BufferedPacket {
     readonly pcr: number | null;
 }
 
-export class TSHandoffProbe {
+export class TSHandoffProbe extends EventEmitter {
     protected _packet = Buffer.allocUnsafeSlow(PACKET_SIZE);
     protected _offset = -1;
     protected _serviceId: number;
@@ -39,6 +41,7 @@ export class TSHandoffProbe {
     protected _lastPCR: number = null;
 
     constructor(serviceId?: number) {
+        super();
         this._serviceId = serviceId || null;
     }
 
@@ -170,13 +173,6 @@ export class TSHandoffBuffer extends TSHandoffProbe {
 
     constructor(private _options: TSHandoffOptions) {
         super(_options.serviceId);
-    }
-
-    once(event: string, listener: (...args: any[]) => void): this {
-        if (event === "close") {
-            return this;
-        }
-        return this;
     }
 
     end(): void {
