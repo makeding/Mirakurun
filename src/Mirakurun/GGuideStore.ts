@@ -75,10 +75,20 @@ export default class GGuideStore {
         const facts = (this.state.programIndex || []).filter(fact => fact.receivedAt > cutoff);
         const assets = resolveGGuidePrograms(structuredClone(this.state.assets.filter(asset => asset.lastReceivedAt > cutoff)),
             bindings, facts, canonicalScope);
+        const advertisements = new Map<string, apid.GGuideBinding>();
+        for (const binding of bindings) {
+            if (binding.kind !== "nap") { continue; }
+            const scope = JSON.stringify([binding.channelType, binding.channel, binding.serviceId]);
+            const id = JSON.stringify([canonicalScope(scope), binding.objectId]);
+            const previous = advertisements.get(id);
+            if (previous) { previous.members = mergeMembers(previous.members, binding.members); } else {
+                advertisements.set(id, structuredClone(binding));
+            }
+        }
         for (const asset of assets) {
             asset.advertisements = [];
-            for (const binding of bindings) {
-                if (binding.kind !== "nap" || !binding.members.some(member => member.assetId === asset.id)) { continue; }
+            for (const binding of advertisements.values()) {
+                if (!binding.members.some(member => member.assetId === asset.id)) { continue; }
                 for (const member of binding.members) {
                     if (member.role !== "detailText" || !member.text) { continue; }
                     if (!asset.advertisements.some(detail => detail.objectId === binding.objectId && detail.text === member.text)) {

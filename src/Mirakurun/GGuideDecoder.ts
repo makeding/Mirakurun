@@ -310,6 +310,28 @@ export function decodeGGuideModule(data: Buffer, key: Buffer | Buffer[]): GGuide
     let offset = 28;
     let decodedBytes = 0;
     let selected = contexts[0];
+    if (contexts.length > 1) {
+        let position = offset;
+        while (position + 15 <= data.length && data[position] === 0x0d) {
+            const length = data[position + 8];
+            const start = position + 15 + length;
+            if (length > 8 || start > data.length) { break; }
+            const flags = data.readUInt16BE(position + 9 + length);
+            const end = start + (flags & 0x3fff) * 8;
+            if (end > data.length || end <= start) { break; }
+            if (data[position + 1] === 0xf3 && flags >> 14 === 0) {
+                const logicalLength = data.readUInt16BE(position + 13 + length);
+                let best = 0;
+                for (const candidate of contexts) {
+                    const content = decrypt(data.subarray(start, end), candidate).subarray(0, logicalLength);
+                    const count = parseGGuideProgramIndex(0xf3, Buffer.alloc(0), content).length;
+                    if (count > best) { best = count; selected = candidate; }
+                }
+                break;
+            }
+            position = end;
+        }
+    }
     while (offset < data.length) {
         if (offset + 15 > data.length || data[offset] !== 0x0d || data.readUInt16BE(offset + 2) !== 0x4151) {
             throw new GGuideDecodeError(`Invalid GGuide record at ${offset}`);
@@ -330,9 +352,6 @@ export function decodeGGuideModule(data: Buffer, key: Buffer | Buffer[]): GGuide
             throw new GGuideDecodeError(`Invalid GGuide payload length at ${offset}`);
         }
         const compression = data[offset + 9 + metadataLength] >> 6;
-        if (contexts.length === 3 && (data[offset + 6] & 0x40) !== 0) {
-            selected = contexts[(data[offset + 6] & 0x80) !== 0 ? 2 : 1];
-        }
         let plaintext = decrypt(data.subarray(headerEnd, end), selected).subarray(0, logicalLength);
         if (compression !== 0) {
             if (plaintext.length < 3) {

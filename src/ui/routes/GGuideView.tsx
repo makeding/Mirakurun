@@ -162,6 +162,9 @@ export const GGuideView: React.FC = () => {
                                 <strong>{program.channelName || "放送局名未取得"}</strong>
                                 <div>{program.name || "番組名未取得"}</div>
                                 {program.startAt !== undefined && <div>{formatDate(program.startAt)}{program.duration !== undefined && ` — ${formatDate(program.startAt + program.duration)}`}</div>}
+                                {program.description && <div className="asset-program-text">{program.description}</div>}
+                                {program.extended && Object.entries(program.extended).map(([heading, text]) =>
+                                    <div className="asset-program-text" key={heading}><strong>{heading}</strong><div>{text}</div></div>)}
                             </div>) : "未取得"}</td></tr>
                             <tr><th>形式</th><td>{selected.mimeType} ({selected.width} × {selected.height}, {selected.size.toLocaleString()} bytes)</td></tr>
                             <tr><th>受信</th><td>{formatDate(selected.firstReceivedAt)} — {formatDate(selected.lastReceivedAt)}</td></tr>
