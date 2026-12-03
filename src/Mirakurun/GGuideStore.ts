@@ -17,7 +17,7 @@ import { createHash } from "crypto";
 import * as apid from "../../api";
 import type { GGuideStorageState, GGuideStorageUpdate, ProgramHistory } from "./ProgramHistory";
 
-import { GGuideIndexFact, mergeGGuideIndex, resolveGGuidePrograms } from "./GGuideProgramIndex";
+import { GGuideIndexFact, gguideScope, mergeGGuideIndex, resolveGGuidePrograms } from "./GGuideProgramIndex";
 import { GGuideReceptionUpdate, mergeGGuideReception } from "./GGuideReception";
 
 export interface GGuideMaterial {
@@ -62,11 +62,11 @@ export default class GGuideStore {
     list(canonicalScope: (scope: string) => string = scope => scope): apid.GGuideAsset[] {
         this.assertReady();
         const now = Date.now();
-        const scopeVersion = JSON.stringify([...new Set([
-            ...(this.state.programIndex || []).map(fact => fact.scope),
-            ...this.state.bindings.map(binding => JSON.stringify([binding.channelType, binding.channel, binding.serviceId]))
-        ])]
-            .sort().map(scope => [scope, canonicalScope(scope)]));
+        const scopes = new Set<string>();
+        for (const fact of this.state.programIndex || []) { scopes.add(fact.scope); }
+        for (const binding of this.state.bindings) { scopes.add(gguideScope(binding)); }
+        const canonicalScopes = new Map([...scopes].sort().map(scope => [scope, canonicalScope(scope)]));
+        const scopeVersion = JSON.stringify([...canonicalScopes]);
         if (this.resolved && now < this.resolved.expiresAt && this.resolved.scopeVersion === scopeVersion) {
             return structuredClone(this.resolved.assets);
         }
@@ -74,12 +74,11 @@ export default class GGuideStore {
         const bindings = this.bindings();
         const facts = (this.state.programIndex || []).filter(fact => fact.receivedAt > cutoff);
         const assets = resolveGGuidePrograms(structuredClone(this.state.assets.filter(asset => asset.lastReceivedAt > cutoff)),
-            bindings, facts, canonicalScope);
+            bindings, facts, scope => canonicalScopes.get(scope));
         const advertisements = new Map<string, apid.GGuideBinding>();
         for (const binding of bindings) {
             if (binding.kind !== "nap") { continue; }
-            const scope = JSON.stringify([binding.channelType, binding.channel, binding.serviceId]);
-            const id = JSON.stringify([canonicalScope(scope), binding.objectId]);
+            const id = JSON.stringify([canonicalScopes.get(gguideScope(binding)), binding.objectId]);
             const previous = advertisements.get(id);
             if (previous) { previous.members = mergeMembers(previous.members, binding.members); } else {
                 advertisements.set(id, structuredClone(binding));
