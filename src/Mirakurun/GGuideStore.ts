@@ -129,6 +129,10 @@ export default class GGuideStore {
         return this.exclusive(async () => this.apply(await this.history.gguideSetEnabled(enabled)));
     }
 
+    async clear(): Promise<void> {
+        return this.exclusive(async () => this.apply(await this.history.gguideClear()));
+    }
+
     async flush(): Promise<void> { await this.writer; }
 
     private exclusive(fn: () => Promise<void>): Promise<void> {

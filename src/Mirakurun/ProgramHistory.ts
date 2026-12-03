@@ -220,6 +220,10 @@ export class ProgramHistory {
         return this._request("gguideSetEnabled", enabled);
     }
 
+    async gguideClear(): Promise<GGuideStorageState> {
+        return this._request("gguideClear", null);
+    }
+
     async gguideRead(id: string): Promise<GGuideStorageMaterial | null> {
         return this._request("gguideRead", id);
     }

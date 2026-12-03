@@ -38,6 +38,7 @@ export default class GGuide {
     private readonly decodeBytes?: Buffer;
     private readonly shutdown = new AbortController();
     private active?: Promise<void>;
+    private clearing?: Promise<void>;
     private storageError?: string;
     private lastResult?: apid.GGuideCollectionResult;
     private initialized = false;
@@ -92,7 +93,7 @@ export default class GGuide {
                 _.job.addSchedule({ key: "gguide:scheduled", schedule: this.schedule === "auto" ? "* * * * *" : this.schedule,
                     job: this.collectionJob(),
                     scheduledJob: this.schedule === "auto" ? () =>
-                        this.store.enabled && !this.isCollecting() && !this.hasHigherPriorityJobs() && this.getAutomaticTargets().length
+                        this.store.enabled && !this.clearing && !this.isCollecting() && !this.hasHigherPriorityJobs() && this.getAutomaticTargets().length
                             ? this.collectionJob(true) : undefined : undefined
                 });
             }
@@ -106,12 +107,30 @@ export default class GGuide {
         this.assertStorage();
         await this.store.setEnabled(enabled);
         if (!enabled) {
-            for (const job of _.job.jobs) {
-                if (job.key.startsWith(JOB_PREFIX) && job.status !== "finished") { _.job.abort(job.id, "GGuide disabled"); }
-            }
-            for (const [id, session] of this.passive) { this.finishPassive(id, session); }
-            await this.active?.catch(() => undefined);
+            await this.stopCollections("GGuide disabled");
         }
+    }
+
+    async clear(): Promise<void> {
+        this.assertStorage();
+        this.clearing ??= this.clearCollection().finally(() => { this.clearing = undefined; });
+        await this.clearing;
+    }
+
+    private async clearCollection(): Promise<void> {
+        await this.stopCollections("GGuide data cleared");
+        await Promise.all(this.pendingSaves);
+        await this.store.clear();
+        this.lastResult = undefined;
+        this.passiveCooldown.clear();
+    }
+
+    private async stopCollections(reason: string): Promise<void> {
+        for (const job of _.job.jobs) {
+            if (job.key.startsWith(JOB_PREFIX) && job.status !== "finished") { _.job.abort(job.id, reason); }
+        }
+        for (const [id, session] of this.passive) { this.finishPassive(id, session); }
+        await this.active?.catch(() => undefined);
     }
 
     list(): apid.GGuideAsset[] {
@@ -140,6 +159,7 @@ export default class GGuide {
 
     enqueue(input: unknown): apid.JobItem {
         if (!this.store.enabled) { throw new GGuideError(409, "GGuide collection is disabled"); }
+        if (this.clearing) { throw new GGuideError(409, "GGuide data is being cleared"); }
         const request = parseCollectionRequest(input);
         this.assertStorage();
         if (!this.decodeBytes || this.shutdown.signal.aborted) {
@@ -165,7 +185,7 @@ export default class GGuide {
 
     /** Observe raw bytes after normal fanout; never owns or extends a tuner stream. */
     observe(tunerId: number, channel: { type: apid.ChannelType; channel: string }, chunk: Buffer): void {
-        if (!this.store.enabled || !this.initialized || !this.decodeBytes || !this.passiveEnabled || this.shutdown.signal.aborted || !channel) { return; }
+        if (!this.store.enabled || this.clearing || !this.initialized || !this.decodeBytes || !this.passiveEnabled || this.shutdown.signal.aborted || !channel) { return; }
         // Reception targets are terrestrial only. Satellite EPG streams can
         // deliver hundreds of chunks per second; never rediscover every
         // channel/service for each chunk of an ineligible stream.
@@ -220,6 +240,7 @@ export default class GGuide {
         for (const [id, session] of this.passive) { this.finishPassive(id, session); }
         await Promise.all([...this.pendingSaves]);
         await this.active?.catch(() => undefined);
+        await this.clearing;
         await this.store.flush();
         this.decodeBytes?.fill(0);
     }
@@ -230,7 +251,7 @@ export default class GGuide {
             retryOnAbort: false, retryOnFail: false,
             readyFn: automatic ? async () => !this.hasHigherPriorityJobs() : undefined,
             fn: async ({ signal }) => {
-                if (!this.store.enabled) { return; }
+                if (!this.store.enabled || this.clearing) { return; }
                 if (!this.decodeBytes || this.shutdown.signal.aborted) { throw new Error("GGuide decoder unavailable"); }
                 if (this.active) { throw new Error("A GGuide collection is already running"); }
                 for (const [id, session] of this.passive) { this.finishPassive(id, session); }

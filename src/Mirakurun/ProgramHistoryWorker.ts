@@ -265,6 +265,15 @@ function gguideRead(id: string): { asset: apid.GGuideAsset; data: Buffer } | nul
     return row ? { asset: JSON.parse(row.metadata_json as string), data: Buffer.from(row.data as Uint8Array) } : null;
 }
 
+function gguideClear(): GGuideStorageState {
+    const row = database.prepare("SELECT json_type(value, '$.enabled') AS enabled FROM metadata WHERE key='gguide-state'").get();
+    const state: GGuideStorageState = { assets: [], modules: [], moduleReceivedAt: {}, bindings: [] };
+    if (row?.enabled) { state.enabled = row.enabled === "true"; }
+    database.exec("DELETE FROM gguide_assets; DELETE FROM gguide_modules; DELETE FROM gguide_bindings");
+    putGGuideState(state);
+    return state;
+}
+
 function open(options: HistoryOptions): { active: Program[]; removed: Program[] } {
     retentionDays = options.retentionDays;
     if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > Math.floor(Number.MAX_SAFE_INTEGER / DAY)) {
@@ -539,6 +548,7 @@ parentPort.on("message", ({ id, method, data }) => {
                 break;
             }
             case "gguideRead": result = gguideRead(data); break;
+            case "gguideClear": result = transaction(gguideClear); break;
             case "response": {
                 const value = data.method === "list" ? list(data.data) : data.method === "get" ? get(data.data) :
                     revisions(data.data.historyId, data.data.query);

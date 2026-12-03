@@ -51,3 +51,19 @@ put.apiDoc = {
     } }],
     responses: get.apiDoc.responses
 };
+
+const clear: Operation = async (req, res, next) => {
+    try {
+        const gguide = getGGuide();
+        await gguide.clear();
+        await api.responseJSON(res, gguide.status);
+    } catch (err) { next(err); }
+};
+
+clear.apiDoc = {
+    tags: ["gguide"], operationId: "clearGGuide",
+    description: "Delete saved GGuide data and cancel GGuide collections without changing the collection setting or program history.",
+    responses: get.apiDoc.responses
+};
+
+export { clear as delete };
